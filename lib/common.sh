@@ -71,7 +71,7 @@ check_prereqs() {
 # one-shot `codex exec` call, and the winner is cached so later launches skip
 # the probe. Probing beats reading the local model catalog — the catalog lists
 # what exists, not what this account/plan is currently allowed to use.
-CODEX_YOLO_MODEL_CANDIDATES="${CODEX_YOLO_MODEL_CANDIDATES:-gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5}"
+CODEX_YOLO_MODEL_CANDIDATES="${CODEX_YOLO_MODEL_CANDIDATES:-gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5}"
 CODEX_YOLO_MODEL_CACHE_TTL="${CODEX_YOLO_MODEL_CACHE_TTL:-86400}"
 CODEX_YOLO_MODEL_PROBE_TIMEOUT="${CODEX_YOLO_MODEL_PROBE_TIMEOUT:-60}"
 

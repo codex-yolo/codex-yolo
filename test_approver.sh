@@ -1905,9 +1905,9 @@ assert_contains "launcher: defaults reasoning effort to ultra" \
     'effort="ultra"'
 
 # Reasoning effort rides along as a -c override, after the model
-_out="$(build_agent_cmd "gpt-6-astra" "fix the bug" "ultra")"
+_out="$(build_agent_cmd "gpt-6.2-astra" "fix the bug" "ultra")"
 assert_eq "build_agent_cmd: effort after model" \
-    "codex --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' --model gpt-6-astra -c 'model_reasoning_effort=\"ultra\"' 'fix the bug'" "$_out"
+    "codex --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' --model gpt-6.2-astra -c 'model_reasoning_effort=\"ultra\"' 'fix the bug'" "$_out"
 
 _out="$(build_agent_cmd "" "task" "max")"
 assert_eq "build_agent_cmd: effort without model" \
@@ -1979,9 +1979,9 @@ _out="$(build_exec_agent_cmd "gpt-5.5" "fix the bug" "xhigh")"
 assert_eq "build_exec_agent_cmd: effort after model" \
     "codex exec --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' --model gpt-5.5 -c 'model_reasoning_effort=\"xhigh\"' 'fix the bug'" "$_out"
 
-_out="$(build_exec_agent_cmd "gpt-6-astra" "fix the bug" "ultra")"
+_out="$(build_exec_agent_cmd "gpt-6.2-astra" "fix the bug" "ultra")"
 assert_eq "build_exec_agent_cmd: ultra effort for worktree resolver" \
-    "codex exec --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' --model gpt-6-astra -c 'model_reasoning_effort=\"ultra\"' 'fix the bug'" "$_out"
+    "codex exec --sandbox workspace-write -c 'sandbox_workspace_write.network_access=true' --model gpt-6.2-astra -c 'model_reasoning_effort=\"ultra\"' 'fix the bug'" "$_out"
 
 _out="$(build_exec_agent_cmd "" "task" "")"
 assert_eq "build_exec_agent_cmd: empty effort omits the override" \
@@ -5158,9 +5158,9 @@ rm -rf "$_hook_tmp"
 
 section "resolve_best_model — best-model auto-selection"
 
-assert_contains "resolve_best_model: default candidates start with Astra" \
+assert_contains "resolve_best_model: default candidates start with GPT-6.2-Astra" \
     "$(sed -n '/^CODEX_YOLO_MODEL_CANDIDATES=/p' "$SCRIPT_DIR/lib/common.sh")" \
-    'gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5'
+    'gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5'
 
 _rbm_tmp="$(mktemp -d)"
 # Pin the knobs this section asserts against (a user-exported
@@ -5168,7 +5168,7 @@ _rbm_tmp="$(mktemp -d)"
 # fail correct code); restored after the section.
 _rbm_prev_candidates="$CODEX_YOLO_MODEL_CANDIDATES"
 _rbm_prev_ttl="$CODEX_YOLO_MODEL_CACHE_TTL"
-CODEX_YOLO_MODEL_CANDIDATES="gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+CODEX_YOLO_MODEL_CANDIDATES="gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
 CODEX_YOLO_MODEL_CACHE_TTL=86400
 model_cache_file() { echo "$_rbm_tmp/model-cache"; }
 
@@ -5177,24 +5177,29 @@ codex_yolo_probe_model() {
     [[ " $_RBM_AVAILABLE " == *" $1 "* ]]
 }
 
-_RBM_AVAILABLE="gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+_RBM_AVAILABLE="gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
 _out="$(resolve_best_model 2>/dev/null)"
-assert_eq "resolve_best_model: picks gpt-6-astra when available" "gpt-6-astra" "$_out"
+assert_eq "resolve_best_model: picks gpt-6.2-astra when available" "gpt-6.2-astra" "$_out"
 
 assert_eq "resolve_best_model: caches the winner" \
-    "gpt-6-astra" "$(head -1 "$_rbm_tmp/model-cache")"
+    "gpt-6.2-astra" "$(head -1 "$_rbm_tmp/model-cache")"
 assert_eq "resolve_best_model: caches candidate order" \
     "$CODEX_YOLO_MODEL_CANDIDATES" "$(sed -n '2p' "$_rbm_tmp/model-cache")"
 
 _RBM_AVAILABLE="gpt-5.6-terra"
 _out="$(resolve_best_model 2>/dev/null)"
 assert_eq "resolve_best_model: fresh cache short-circuits probing" \
-    "gpt-6-astra" "$_out"
+    "gpt-6.2-astra" "$_out"
+
+rm -f "$_rbm_tmp/model-cache"
+_RBM_AVAILABLE="gpt-6-astra gpt-5.6-sol"
+_out="$(resolve_best_model 2>/dev/null)"
+assert_eq "resolve_best_model: falls back to previous Astra when GPT-6.2 is unavailable" "gpt-6-astra" "$_out"
 
 rm -f "$_rbm_tmp/model-cache"
 _RBM_AVAILABLE="gpt-5.6-sol gpt-5.6-terra"
 _out="$(resolve_best_model 2>/dev/null)"
-assert_eq "resolve_best_model: falls back to sol when Astra unavailable" "gpt-5.6-sol" "$_out"
+assert_eq "resolve_best_model: falls back to sol when both Astra models are unavailable" "gpt-5.6-sol" "$_out"
 
 rm -f "$_rbm_tmp/model-cache"
 _RBM_AVAILABLE="gpt-5.6-terra"
@@ -5224,39 +5229,47 @@ rm -f "$_rbm_tmp/model-cache"
 _RBM_AVAILABLE="gpt-5.6-terra"
 resolve_best_model >/dev/null 2>&1   # caches gpt-5.6-terra
 CODEX_YOLO_MODEL_CACHE_TTL=0
-_RBM_AVAILABLE="gpt-6-astra"
+_RBM_AVAILABLE="gpt-6.2-astra"
 _out="$(resolve_best_model 2>/dev/null)"
-assert_eq "resolve_best_model: expired cache re-probes" "gpt-6-astra" "$_out"
+assert_eq "resolve_best_model: expired cache re-probes" "gpt-6.2-astra" "$_out"
 CODEX_YOLO_MODEL_CACHE_TTL=86400
 
 # A cached model that is no longer in the candidate list is discarded —
 # changing CODEX_YOLO_MODEL_CANDIDATES takes effect immediately
 rm -f "$_rbm_tmp/model-cache"
-_RBM_AVAILABLE="gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
-resolve_best_model >/dev/null 2>&1   # caches gpt-6-astra
+_RBM_AVAILABLE="gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+resolve_best_model >/dev/null 2>&1   # caches gpt-6.2-astra
 CODEX_YOLO_MODEL_CANDIDATES="gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
 _out="$(resolve_best_model 2>/dev/null)"
 assert_eq "resolve_best_model: cached model outside candidates re-probes" "gpt-5.6-sol" "$_out"
-CODEX_YOLO_MODEL_CANDIDATES="gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+CODEX_YOLO_MODEL_CANDIDATES="gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
 
 # Reordering the same candidates invalidates the cache even though its winner
 # remains in the list, allowing a newly preferred model to win immediately.
-_RBM_AVAILABLE="gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+_RBM_AVAILABLE="gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
 resolve_best_model >/dev/null 2>&1   # re-caches Astra under the full list
-CODEX_YOLO_MODEL_CANDIDATES="gpt-5.6-sol gpt-6-astra gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+CODEX_YOLO_MODEL_CANDIDATES="gpt-5.6-sol gpt-6.2-astra gpt-6-astra gpt-5.6-terra gpt-5.6-luna gpt-5.5"
 _out="$(resolve_best_model 2>/dev/null)"
 assert_eq "resolve_best_model: reordered candidates invalidate cache" "gpt-5.6-sol" "$_out"
-CODEX_YOLO_MODEL_CANDIDATES="gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+CODEX_YOLO_MODEL_CANDIDATES="gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5"
+
+# A fresh cache from the previous default list must not hide GPT-6.2-Astra.
+printf '%s\n%s\n' 'gpt-6-astra' \
+    'gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5' \
+    > "$_rbm_tmp/model-cache"
+_RBM_AVAILABLE="gpt-6.2-astra gpt-6-astra"
+_out="$(resolve_best_model 2>/dev/null)"
+assert_eq "resolve_best_model: upgrading defaults replaces a fresh older Astra cache" "gpt-6.2-astra" "$_out"
 
 # One-line caches from older codex-yolo versions have no candidate fingerprint
 # and are re-probed once under the new cache format.
-printf '%s\n' 'gpt-6-astra' > "$_rbm_tmp/model-cache"
+printf '%s\n' 'gpt-6.2-astra' > "$_rbm_tmp/model-cache"
 _RBM_AVAILABLE="gpt-5.6-sol gpt-5.6-terra"
 _out="$(resolve_best_model 2>/dev/null)"
 assert_eq "resolve_best_model: legacy cache is refreshed" "gpt-5.6-sol" "$_out"
 
-assert_eq "compatible effort: Ultra stays enabled for Astra" "ultra" \
-    "$(codex_yolo_compatible_effort gpt-6-astra ultra)"
+assert_eq "compatible effort: Ultra stays enabled for GPT-6.2-Astra" "ultra" \
+    "$(codex_yolo_compatible_effort gpt-6.2-astra ultra)"
 assert_eq "compatible effort: Luna caps default Ultra at max" "max" \
     "$(codex_yolo_compatible_effort gpt-5.6-luna ultra)"
 assert_eq "compatible effort: GPT-5.5 caps default Ultra at xhigh" "xhigh" \
@@ -5677,7 +5690,7 @@ _test_help_sandbox_options() {
     [[ "$output" == *"--force-codex-sandbox"* ]] && \
     [[ "$output" == *"--permissions"* ]] && \
     [[ "$output" == *"Default: ultra"* ]] && \
-    [[ "$output" == *"gpt-6-astra"* ]]
+    [[ "$output" == *"gpt-6.2-astra"* ]]
 }
 assert_ok "launcher: --help shows Codex sandbox options" _test_help_sandbox_options
 
@@ -5807,7 +5820,7 @@ _test_no_args() {
     fake_home="$(mktemp -d)"
     mkdir -p "$fake_home/.codex-yolo"
     printf '%s\n%s\n' 'gpt-5.6-sol' \
-        'gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5' \
+        'gpt-6.2-astra gpt-6-astra gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5' \
         > "$fake_home/.codex-yolo/model-cache"
     # Unset TMUX so the launcher uses "tmux attach" (which harmlessly fails
     # when stdout is redirected) instead of "tmux switch-client" (which would

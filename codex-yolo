@@ -20,7 +20,7 @@ Options:
   Command network access: enabled inside the workspace-write sandbox
   -s, --session NAME    Custom tmux session name (default: codex-yolo-<timestamp>)
   -d, --dir PATH        Working directory for agents (default: current directory)
-  -m, --model MODEL     Model to use (e.g., gpt-6-astra, gpt-5.6-sol).
+  -m, --model MODEL     Model to use (e.g., gpt-6.2-astra, gpt-5.6-sol).
                         Default: best available model, probed automatically
                         (Astra → Sol → Terra → Luna → GPT-5.5), cached for 24h
   -e, --effort LEVEL    Reasoning effort for each agent

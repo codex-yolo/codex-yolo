@@ -93,8 +93,8 @@ The tool runs agents in whatever directory you invoke it from (or the `-d`/`--di
 # Run three agents in parallel
 codex-yolo "fix the login bug" "add unit tests for auth" "update the README"
 
-# Use a specific model
-codex-yolo -m gpt-5.6-sol "refactor the API layer"
+# Explicitly select GPT-6.2-Astra (default effort: ultra)
+codex-yolo -m gpt-6.2-astra "refactor the API layer"
 
 # Dial the reasoning effort down (default: ultra)
 codex-yolo -e medium "quick cleanup pass"
@@ -107,7 +107,7 @@ Once launched, you're inside a tmux session with one window per agent. The last 
 
 ### Model selection
 
-Without `-m/--model`, codex-yolo picks the most capable model your account can actually use: it probes `gpt-6-astra`, then `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, and finally `gpt-5.5` with a tiny one-shot `codex exec` request. It launches every agent (and the worktree merge resolver) with the first model that answers. The winner and candidate order are cached in `~/.codex-yolo/model-cache` for 24 hours, so only the first launch of the day pays the probe; changing `CODEX_YOLO_MODEL_CANDIDATES`, including its order, invalidates the cache immediately. If no candidate responds (offline, not logged in), agents launch with Codex's configured model and effort. Probing beats reading the local model catalog — the catalog lists what exists, not what your account/plan (or your installed CLI version) is currently allowed to use. Agents run at `model_reasoning_effort = "ultra"` by default — override with `-e/--effort`, or `-e none` to leave whatever your `~/.codex/config.toml` sets. Luna supports through `max` and GPT-5.5 through `xhigh`, so codex-yolo uses those levels automatically when either is selected with the default effort; an explicit incompatible effort fails with guidance instead of being silently changed. Ultra also requires an eligible account. Because the quick probe deliberately runs at low effort and tests model access only, use `-e max` (or another supported level) if Codex reports that Ultra is unavailable for your account. Tune with `CODEX_YOLO_MODEL_CACHE_TTL` (seconds, default 86400) and `CODEX_YOLO_MODEL_PROBE_TIMEOUT` (seconds per probe, default 60).
+Without `-m/--model`, codex-yolo picks the most capable model your account can actually use: it probes `gpt-6.2-astra`, then `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, and finally `gpt-5.5` with a tiny one-shot `codex exec` request. It launches every agent (and the worktree merge resolver) with the first model that answers. The winner and candidate order are cached in `~/.codex-yolo/model-cache` for 24 hours, so only the first launch of the day pays the probe; changing `CODEX_YOLO_MODEL_CANDIDATES`, including its order, invalidates the cache immediately. If no candidate responds (offline, not logged in), agents launch with Codex's configured model and effort. Probing beats reading the local model catalog — the catalog lists what exists, not what your account/plan (or your installed CLI version) is currently allowed to use. Agents run at `model_reasoning_effort = "ultra"` by default — override with `-e/--effort`, or `-e none` to leave whatever your `~/.codex/config.toml` sets. Luna supports through `max` and GPT-5.5 through `xhigh`, so codex-yolo uses those levels automatically when either is selected with the default effort; an explicit incompatible effort fails with guidance instead of being silently changed. Ultra also requires an eligible account. Because the quick probe deliberately runs at low effort and tests model access only, use `-e max` (or another supported level) if Codex reports that Ultra is unavailable for your account. Tune with `CODEX_YOLO_MODEL_CACHE_TTL` (seconds, default 86400) and `CODEX_YOLO_MODEL_PROBE_TIMEOUT` (seconds per probe, default 60).
 
 ## Worktree mode
 
@@ -226,7 +226,7 @@ The default permissions mode is **Ask for approval** (`workspace-write`, `on-req
 ```
 -s, --session NAME    Custom tmux session name (default: codex-yolo-<timestamp>)
 -d, --dir PATH        Working directory for agents (default: current directory)
--m, --model MODEL     Model to use (e.g., gpt-6-astra, gpt-5.6-sol).
+-m, --model MODEL     Model to use (e.g., gpt-6.2-astra, gpt-5.6-sol).
                       Default: best available model, probed automatically
                       (Astra → Sol → Terra → Luna → GPT-5.5), cached for 24h
 -e, --effort LEVEL    Reasoning effort for each agent
@@ -453,7 +453,7 @@ The test suite covers:
 - **Automated conflict resolution** — On merge conflict, a Codex resolver task is spawned to resolve conflict markers and commit the merge.
 - **Requirements-compatible defaults** — Standard sessions omit `--yolo`, request `workspace-write` with `on-request` approvals, and explicitly enable sandboxed command networking. Explicit Full Access remains available for isolated environments where broad command execution is acceptable.
 - **Comprehensive detection logic** — Handles all six Codex CLI permission prompt types plus MCP elicitation, the `Replace goal?` confirmation, and `(Recommended)` question menus, using a multi-signal approach that minimizes false positives; the approval key always lands on the approval option even when the selection was moved.
-- **Best-model auto-selection** — Without `-m/--model`, probes for the most capable model your account can use (`gpt-6-astra` → `gpt-5.6-sol` → `gpt-5.6-terra` → `gpt-5.6-luna` → `gpt-5.5`), caches the winner for 24h, and runs Ultra-capable models at `ultra` reasoning effort by default (`-e/--effort` to override; Luna falls back to `max` and GPT-5.5 to `xhigh`).
+- **Best-model auto-selection** — Without `-m/--model`, probes for the most capable model your account can use (`gpt-6.2-astra` → `gpt-6-astra` → `gpt-5.6-sol` → `gpt-5.6-terra` → `gpt-5.6-luna` → `gpt-5.5`), caches the winner for 24h, and runs Ultra-capable models at `ultra` reasoning effort by default (`-e/--effort` to override; Luna falls back to `max` and GPT-5.5 to `xhigh`).
 - **Off-screen dialog handling** — A pre-trusted Codex `PermissionRequest` hook records approval dialogs as per-pane markers, so dialogs rendered below the viewport are revealed by repaint nudges or answered blind under strict safety gates.
 - **Turn-complete bell** — Configures a Codex `Stop` hook with terminal-only bell output and a valid JSON result, and repairs the older generated command; skip setup/migration with `CODEX_YOLO_NO_BELL=1`.
 - **Reliability and traceability** — Per-pane cooldowns, a static-pane send cap, a duplicate-daemon lock, detailed audit logging, and an extensive test suite emphasize reliability and traceability.
