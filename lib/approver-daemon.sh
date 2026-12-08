@@ -102,6 +102,27 @@ note_key_sent() {
     fi
 }
 
+# Send a key for a visible dialog, subject to the per-pane send cap.
+send_prompt_key() {
+    local pane="$1" content_hash="$2" key="$3" pattern="$4"
+    if send_should_skip "$pane" "$content_hash" 2>/dev/null; then
+        if (( ${SEND_STREAK[$pane]:-0} == SEND_STREAK_CAP )); then
+            audit "$pane" "suppressed-static+$pattern"
+            SEND_STREAK["$pane"]="$(( SEND_STREAK_CAP + 1 ))"
+        fi
+        return
+    fi
+    tmux send-keys -t "$pane" "$key" 2>/dev/null || return
+    note_key_sent "$pane" "$content_hash" 2>/dev/null || true
+    LAST_APPROVED["$pane"]="$(date +%s)"
+    if [[ "$key" == Up ]]; then
+        audit_event "$pane" "Selecting Allow"
+    else
+        reset_hidden_state "$pane" 2>/dev/null || true
+        audit "$pane" "$pattern"
+    fi
+}
+
 # Check if a pane is in cooldown
 in_cooldown() {
     local pane="$1"
@@ -594,6 +615,45 @@ detect_goal_prompt() {
     return 1
 }
 
+# MCP tool approval forms put the one-time Allow choice first. The form
+# advertises Enter to submit. Move one row at a time and confirm only once
+# the next capture shows Allow selected.
+mcp_tool_approval_key() {
+    local content="$1"
+    [[ "$content" == *"MCP server to run tool"* || "$content" == *"Run the tool and continue"* ]] || return 1
+
+    # Read rows in order. A fresh Allow row starts a new menu, discarding
+    # selection markers in the conversation or in the tool arguments.
+    awk '
+        {
+            sub(/^[[:space:]]*(│[[:space:]]*)?/, "")
+            if ($0 == "") next
+            ++visible
+            if (/^Field [0-9]+\/[0-9]+/) header = menu = 0
+            if (/^Allow the .+ MCP server to run tool /) header = 1
+            marked = sub(/^(›|❯)[[:space:]]*|^_[[:space:]]+/, "")
+            if (/^1[.)][[:space:]]+Allow([[:space:]]+Run the tool|[[:space:]]*$)/) {
+                menu = header || /Run the tool/
+                alternative = footer = 0
+                key = marked ? "Enter" : ""
+            } else if (menu && /^[2-9][.)][[:space:]]+(Allow for this session|Always allow|Cancel)([[:space:]]|$)/) {
+                alternative = visible
+                if (marked) key = "Up"
+            } else if (/^enter to submit([[:space:]]|$)/ || (footer == visible - 1 && /^[|·]?[[:space:]]*esc to cancel/)) {
+                footer = visible
+            } else if (marked || /^[0-9]+[.)][[:space:]]/) {
+                menu = 0
+            }
+        }
+        END {
+            if (!menu || !alternative || visible - alternative > 4) exit 1
+            # Wait on incomplete frames. Only a form ending in its submit
+            # footer has focus, even if old choices are still on screen.
+            print (footer > alternative && footer == visible) ? key : ""
+        }
+    ' <<< "$content"
+}
+
 # Decide which key approves a permission prompt detected by detect_prompt.
 # Enter activates the pre-selected option (Codex pre-selects the approval
 # option on fresh dialogs). But when the selection marker is visible on a
@@ -768,6 +828,17 @@ main_loop() {
                 reset_hidden_state "$pane"
             fi
 
+            # Match the active MCP form before interpreting its free-form tool
+            # arguments as plan questions, slash commands, or other prompts.
+            local content_hash mcp_key
+            content_hash="$(printf '%s' "$content" | cksum 2>/dev/null)" || content_hash=""
+            if mcp_key="$(mcp_tool_approval_key "$content")"; then
+                if [[ -n "$mcp_key" ]]; then
+                    send_prompt_key "$pane" "$content_hash" "$mcp_key" "mcp-tool"
+                fi
+                continue
+            fi
+
             # Veto: slash command autocomplete picker is visible — do not send any keys
             if detect_slash_picker "$content"; then
                 continue
@@ -809,11 +880,6 @@ main_loop() {
                 continue
             fi
 
-            # Hash the capture for the static-pane send cap: identical content
-            # across repeated sends means the pane is not reacting to our keys.
-            local content_hash
-            content_hash="$(printf '%s' "$content" | cksum 2>/dev/null)" || content_hash=""
-
             # Detect "Replace goal?" prompts (from /goal via queue/loop). The
             # first option is pre-selected, so confirm with Enter. This prompt
             # is specific enough to approve without a control-pane marker.
@@ -835,23 +901,12 @@ main_loop() {
 
             # Detect permission prompt
             if pattern="$(detect_prompt "$content")"; then
-                if send_should_skip "$pane" "$content_hash" 2>/dev/null; then
-                    if (( ${SEND_STREAK[$pane]:-0} == SEND_STREAK_CAP )); then
-                        audit "$pane" "suppressed-static+$pattern"
-                        SEND_STREAK["$pane"]="$(( SEND_STREAK_CAP + 1 ))"
-                    fi
-                    continue
-                fi
                 # Confirm the approval option: y when a literal shortcut is
                 # advertised, Enter when it is already selected, or its number
                 # when the selection marker sits on another option.
                 local approval_key
                 approval_key="$(approval_key_for_prompt "$content")"
-                tmux send-keys -t "$pane" "$approval_key" 2>/dev/null || continue
-                note_key_sent "$pane" "$content_hash" 2>/dev/null || true
-                reset_hidden_state "$pane" 2>/dev/null || true
-                LAST_APPROVED["$pane"]="$(date +%s)"
-                audit "$pane" "$pattern"
+                send_prompt_key "$pane" "$content_hash" "$approval_key" "$pattern"
             elif pattern="$(detect_question_prompt "$content")"; then
                 if send_should_skip "$pane" "$content_hash" 2>/dev/null; then
                     if (( ${SEND_STREAK[$pane]:-0} == SEND_STREAK_CAP )); then

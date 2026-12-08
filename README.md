@@ -377,7 +377,7 @@ control window.
 |---|---|---|
 | Command execution | `Would you like to run the following command?` | `Enter` or `y` → first approval option |
 | File edits | `Would you like to make the following edits?` | `Enter` → "Yes, just this once" |
-| MCP tool calls | `Approve app tool call?` | `Enter` → "Run the tool and continue" |
+| MCP tool calls | `Allow the <server> MCP server to run tool "<tool>"?` or `Approve app tool call?` | Approve this call once. On the numbered menu, move to **Allow** and press `Enter`. |
 | Trust directory | `Do you trust the contents of this directory?` | `Enter` → "Yes, continue" |
 | Full access | `Enable full access?` | `Enter` → "Yes, continue anyway" |
 | Network/host | `Allow Codex to access <host>` | `Enter` → "Yes, just this once" |

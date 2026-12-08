@@ -633,6 +633,40 @@ PANE
 _out="$(detect_prompt "$(make_tool_prompt "test_tool" "may have side effects")")"
 assert_contains "Tool: pattern includes question" "$_out" "question"
 
+_mcp_form='Field 1/1
+Allow the maas_jira MCP server to run tool "jira_search"?
+  fields: ["summary", "status"]
+  top_k: 50
+  1. Allow                   Run the tool and continue
+  2. Allow for this session  Run the tool and remember this choice for this session
+  3. Always allow            Run the tool and remember this choice for future tool calls
+  4. Cancel                  Cancel this tool call
+enter to submit | esc to cancel'
+for _choice in 1 2 3 4; do
+    _menu="$(sed "s/^  $_choice\\./› $_choice./" <<< "$_mcp_form")"
+    _key=Up
+    [[ "$_choice" == 1 ]] && _key=Enter
+    assert_eq "Tool: MCP choice $_choice moves toward or confirms one-time Allow" \
+        "$_key" "$(mcp_tool_approval_key "$_menu")"
+done
+assert_eq "Tool: another MCP server with compact option labels" \
+    "Up" "$(mcp_tool_approval_key "$(sed -e 's/maas_jira/another-server/' -e 's/jira_search/list.items/' \
+        -e 's/  *Run the tool.*//' <<< "$_menu")")"
+assert_fail "Tool: other input forms with a Cancel choice" \
+    mcp_tool_approval_key $'Field 1/1\nPick a format\n  1. Text\n› 2. Cancel\nenter to submit | esc to cancel'
+assert_eq "Tool: active MCP selection wins over quoted Allow in arguments" \
+    "Up" "$(mcp_tool_approval_key "${_menu/top_k: 50/› 1. Allow  Run the tool and continue}")"
+assert_eq "Tool: MCP form with terminal padding" \
+    "Up" "$(mcp_tool_approval_key "$_menu"$'\n   ')"
+assert_eq "Tool: MCP form with a wrapped submit footer" \
+    "Up" "$(mcp_tool_approval_key "${_menu/ | esc to cancel/$'\n| esc to cancel'}")"
+assert_eq "Tool: MCP form in shell output followed by a shell prompt" \
+    "" "$(mcp_tool_approval_key "$_menu"$'\n$ ')"
+assert_ok "Tool: recognize an MCP menu while its highlight is missing" \
+    mcp_tool_approval_key "$_mcp_form"
+assert_eq "Tool: wait to submit until the MCP highlight is visible" \
+    "" "$(mcp_tool_approval_key "$_mcp_form")"
+
 ###############################################################################
 #                   TRUST DIRECTORY PROMPTS                                    #
 ###############################################################################
